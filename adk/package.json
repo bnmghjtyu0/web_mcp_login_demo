@@ -1,0 +1,24 @@
+{
+  "name": "web_mcp",
+  "version": "1.0.0",
+  "description": "在 Chrome 網址列輸入並前往：",
+  "repository": {
+    "type": "git",
+    "url": "richard-github:bnmghjtyu0/web_mcp_login_demo.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "main": "agent.ts",
+  "type": "module",
+  "scripts": {
+    "adk:web": "adk web"
+  },
+  "dependencies": {
+    "@google/adk": "^2.4.0",
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  },
+  "devDependencies": {
+    "@google/adk-devtools": "^2.4.0",
+    "tsx": "^4.23.13"
+  }
+}

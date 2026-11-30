@@ -16,8 +16,9 @@ chrome://flags/#enable-experimental-web-platform-features
 選項名稱：Experimental Web Platform features
 設定值：改為 Enabled
 
-
 ### 現在馬上試試看（在 DevTools 測試）：
+
+- 人類
 重新整理頁面，看到畫面上有一個「使用者登入模組（目前未登入）」。
 打開 DevTools > Application > WebMCP，在左下角 Available tools 會看到新增加的工具：
 點擊 user_login。
@@ -31,3 +32,8 @@ password: 123456
 網頁立刻切回「未登入」的表單狀態。
 
 這就是 WebMCP 的威力：AI Agent 不需要模擬滑鼠去找輸入框、打字、按按鈕；它直接透過這些規範好的 Tool 與前端 JavaScript 互動，且畫面會即時同步給正在看螢幕的使用者。
+
+- agent prompt
+    https://bnmghjtyu0.github.io/web_mcp_login_demo/ 
+    - 測試登入流程 user_login 帳密 admin@example.com / 123456
+    - 測試登出流程 user_logout
