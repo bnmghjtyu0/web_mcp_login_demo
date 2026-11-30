@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebMCP 測試（主題查詢 + 登入功能）</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 800px; margin: 30px auto; padding: 0 20px; line-height: 1.6; }
+    .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 13px; font-weight: bold; }
+    .badge-offline { background: #fee2e2; color: #991b1b; }
+    .badge-online { background: #dcfce7; color: #166534; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 14px; margin-bottom: 4px; color: #475569; }
+    input { width: 100%; max-width: 300px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 4px; }
+    button { background: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    button:hover { background: #1d4ed8; }
+    pre { background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h2>WebMCP 工具測試面板</h2>
+  <p id="status" style="color: #64748b;">正在檢查 modelContext...</p>
+
+  <!-- 登入區塊 -->
+  <div class="card" id="authCard">
+    <h3>使用者登入模組（已註冊 user_login / user_logout / get_user_status）</h3>
+    <p>目前登入狀態：<span id="loginBadge" class="badge badge-offline">未登入</span></p>
+
+    <div id="loggedOutView">
+      <div class="form-group">
+        <label>帳號 (Username / Email)：</label>
+        <input type="text" id="usernameInput" value="admin@example.com" placeholder="請輸入帳號">
+      </div>
+      <div class="form-group">
+        <label>密碼 (Password)：</label>
+        <input type="password" id="passwordInput" value="123456" placeholder="請輸入密碼">
+      </div>
+      <button onclick="handleManualLogin()">手動登入</button>
+      <span style="font-size: 12px; color: #64748b; margin-left: 10px;">（測試用帳密預填，密碼隨意 6 碼以上皆可）</span>
+    </div>
+
+    <div id="loggedInView" style="display: none;">
+      <p>歡迎回來，<strong id="displayName"></strong>！</p>
+      <p style="font-size: 13px; color: #64748b;">身份權限：<span id="userRole"></span> ｜ 登入時間：<span id="loginTime"></span></p>
+      <button onclick="handleManualLogout()" style="background: #dc2626;">登出</button>
+    </div>
+  </div>
+
+  <!-- 原本的查詢區塊 -->
+  <div class="card">
+    <h3>系統設計主題查詢（search_system_design_topics）</h3>
+    <pre id="output">點擊 DevTools 或呼叫工具後，查詢結果會顯示在此處</pre>
+  </div>
+
+  <script>
+    // --- 1. 使用者登入狀態與邏輯 ---
+    let currentUser = null;
+
+    function loginUser({ username, password }) {
+      if (!username || !password) {
+        return { success: false, message: '帳號與密碼不得為空' };
+      }
+      if (password.length < 6) {
+        return { success: false, message: '密碼長度至少需 6 個字元' };
+      }
+
+      // 模擬登入成功並更新前端狀態
+      currentUser = {
+        username,
+        name: username.split('@')[0],
+        role: username.includes('admin') ? 'Administrator' : 'Standard User',
+        loginAt: new Date().toLocaleTimeString()
+      };
+
+      updateAuthUI();
+
+      return {
+        success: true,
+        message: '登入成功',
+        user: currentUser
+      };
+    }
+
+    function logoutUser() {
+      if (!currentUser) {
+        return { success: false, message: '目前尚未登入' };
+      }
+      const prevName = currentUser.username;
+      currentUser = null;
+      updateAuthUI();
+      return { success: true, message: `使用者 ${prevName} 已成功登出` };
+    }
+
+    function updateAuthUI() {
+      const badge = document.getElementById('loginBadge');
+      const loggedOutView = document.getElementById('loggedOutView');
+      const loggedInView = document.getElementById('loggedInView');
+
+      if (currentUser) {
+        badge.className = 'badge badge-online';
+        badge.textContent = '已登入';
+        loggedOutView.style.display = 'none';
+        loggedInView.style.display = 'block';
+        document.getElementById('displayName').textContent = currentUser.name;
+        document.getElementById('userRole').textContent = currentUser.role;
+        document.getElementById('loginTime').textContent = currentUser.loginAt;
+      } else {
+        badge.className = 'badge badge-offline';
+        badge.textContent = '未登入';
+        loggedOutView.style.display = 'block';
+        loggedInView.style.display = 'none';
+      }
+    }
+
+    function handleManualLogin() {
+      const u = document.getElementById('usernameInput').value;
+      const p = document.getElementById('passwordInput').value;
+      const res = loginUser({ username: u, password: p });
+      if (!res.success) alert(res.message);
+    }
+
+    function handleManualLogout() {
+      logoutUser();
+    }
+
+    // --- 2. 系統設計主題資料 ---
+    const topics = [
+      { title: '效能與可擴展性（Performance & Scalability）', category: 'fundamentals', keywords: ['效能', '可擴展性', 'latency', 'throughput'], summary: '釐清延遲與吞吐量差異，並掌握垂直擴展與水平擴展的取捨。' },
+      { title: '內容傳遞網路（CDN）', category: 'fundamentals', keywords: ['cdn', '快取', '邊緣節點'], summary: '於靠近使用者的邊緣節點快取靜態資源，降低延遲。' },
+      { title: '快取（Caching）', category: 'fundamentals', keywords: ['快取', 'cache', 'redis', 'memcached'], summary: '透過記憶體快取加速讀取並減輕資料庫壓力。' },
+      { title: '一致性雜湊（Consistent Hashing）', category: 'distributed', keywords: ['一致性雜湊', 'consistent hashing', 'hash ring'], summary: '在節點增減時僅需重新分配局部鍵值，常用於快取路由。' }
+    ];
+
+    function searchSystemDesignTopics({ query = '', category = 'all' } = {}) {
+      const q = String(query).trim().toLowerCase();
+      const matched = topics.filter((t) => {
+        const catMatch = category === 'all' || t.category === category;
+        const kwMatch = !q || t.title.toLowerCase().includes(q) || t.summary.toLowerCase().includes(q) || t.keywords.some((kw) => kw.includes(q));
+        return catMatch && kwMatch;
+      });
+      const payload = { query, category, count: matched.length, results: matched };
+      document.getElementById('output').textContent = JSON.stringify(payload, null, 2);
+      return payload;
+    }
+
+    // --- 3. 註冊 WebMCP 工具給 Agent ---
+    const statusEl = document.getElementById('status');
+    const modelContext = (typeof document !== 'undefined' && document.modelContext) ||
+                         (typeof navigator !== 'undefined' && navigator.modelContext);
+
+    if (modelContext && typeof modelContext.registerTool === 'function') {
+      statusEl.textContent = 'WebMCP 已就緒，工具已成功註冊。';
+
+      // 工具 1：登入 (user_login)
+      modelContext.registerTool({
+        name: 'user_login',
+        description: '在網頁上執行使用者身分登入。成功後會將目前畫面切換為已登入狀態，並解鎖使用者專屬功能。',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            username: {
+              type: 'string',
+              description: '使用者帳號或 Email，例如 admin@example.com'
+            },
+            password: {
+              type: 'string',
+              description: '使用者密碼（測試環境長度需 >= 6 碼）'
+            }
+          },
+          required: ['username', 'password'],
+          additionalProperties: false
+        },
+        async execute(args) {
+          const res = loginUser(args);
+          return {
+            content: [{ type: 'text', text: JSON.stringify(res, null, 2) }]
+          };
+        }
+      });
+
+      // 工具 2：查詢目前登入狀態 (get_user_status)
+      modelContext.registerTool({
+        name: 'get_user_status',
+        description: '檢查當前網頁是否已經有登入的使用者，取得目前登入者的名稱與權限角色。',
+        inputSchema: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false
+        },
+        async execute() {
+          const res = currentUser
+            ? { isLoggedIn: true, user: currentUser }
+            : { isLoggedIn: false, message: '目前為訪客狀態（尚未登入）' };
+          return {
+            content: [{ type: 'text', text: JSON.stringify(res, null, 2) }]
+          };
+        }
+      });
+
+      // 工具 3：登出 (user_logout)
+      modelContext.registerTool({
+        name: 'user_logout',
+        description: '將目前登入的使用者登出，清除登入 Session 並恢復訪客介面。',
+        inputSchema: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false
+        },
+        async execute() {
+          const res = logoutUser();
+          return {
+            content: [{ type: 'text', text: JSON.stringify(res, null, 2) }]
+          };
+        }
+      });
+
+      // 工具 4：原本的搜尋工具
+      modelContext.registerTool({
+        name: 'search_system_design_topics',
+        description: '依關鍵字與分類查詢系統設計主題',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: '關鍵字' },
+            category: { type: 'string', enum: ['all', 'fundamentals', 'storage', 'distributed'] }
+          }
+        },
+        async execute(args) {
+          const res = searchSystemDesignTopics(args);
+          return {
+            content: [{ type: 'text', text: JSON.stringify(res, null, 2) }]
+          };
+        }
+      });
+
+    } else {
+      statusEl.textContent = '偵測不到 modelContext.registerTool。';
+    }
+  </script>
+</body>
+</html>
