@@ -1,3 +1,5 @@
+
+
 ### 1. 最核心的旗標（必開）
 
 在 Chrome 網址列輸入並前往：
@@ -33,7 +35,10 @@ password: 123456
 
 這就是 WebMCP 的威力：AI Agent 不需要模擬滑鼠去找輸入框、打字、按按鈕；它直接透過這些規範好的 Tool 與前端 JavaScript 互動，且畫面會即時同步給正在看螢幕的使用者。
 
-- agent prompt
-    https://bnmghjtyu0.github.io/web_mcp_login_demo/ 
-    - 測試登入流程 user_login 帳密 admin@example.com / 123456
-    - 測試登出流程 user_logout
+### agent prompt
+
+1. https://bnmghjtyu0.github.io/web_mcp_login_demo/ 測試登入流程 user_login 帳密 admin@example.com / 123456
+
+
+### 參考資料
+- https://developer.chrome.com/docs/devtools/application/webmcp?hl=zh-tw

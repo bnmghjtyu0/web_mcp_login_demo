@@ -7,13 +7,14 @@ import { createWebMcpBridgeTools } from "./shared/webmcp.tool";
 import { OmlxModel } from "./shared/omlx";
 
 // 1. 本地模型設定 (oMLX Gemma)
+// 注意：請確認 .env 中變數名稱為 OMLX_API_KEY（若原專案就是 OMXL_API_KEY 可依需求改回）
 const model = new OmlxModel({
-  model: 'mlx-community--gemma-4-12b-it-4bit',
+  model: "mlx-community--gemma-4-12b-it-4bit",
   temperature: 0.1,
-  apiKey: process.env.OMXL_API_KEY,
+  apiKey: process.env.OMLX_API_KEY || process.env.OMXL_API_KEY,
 });
 
-// 2. 啟動 Chrome DevTools MCP 連線（透過 --chromeArg 強制將 WebMCP 旗標注入給自動化 Chrome 實例）
+// 2. 啟動 Chrome DevTools MCP 連線（啟用實驗性 WebMCP 支援）
 const mcpConfigs: McpServerConfig[] = [
   {
     name: "chrome_devtools",
@@ -22,51 +23,80 @@ const mcpConfigs: McpServerConfig[] = [
       "-y",
       "chrome-devtools-mcp@latest",
       "--no-usage-statistics",
-      "--chromeArg=--enable-features=WebMCPTesting,WebMCP",
+        "--chromeArg=--enable-features=WebMCPTesting,WebMCP",
       "--chromeArg=--enable-experimental-web-platform-features",
+      "--categoryExperimentalWebmcp",
     ],
   },
 ];
 
-const { mcpTools, clients, cleanup: cleanupMcp } = await createMultiMcpTools(mcpConfigs);
+const { mcpTools, clients, cleanup: cleanupMcp } =
+  await createMultiMcpTools(mcpConfigs);
 
-// 3. 建立專屬的 WebMCP 原生工具（做法 2：直接暴露 webmcp_login / webmcp_logout 等工具）
-const webMcpTools = createWebMcpBridgeTools(() => clients["chrome_devtools"] || clients["chrome-devtools"]);
+// 3. 建立專屬的 WebMCP 原生工具（橋接 Chrome DevTools Client）
+const webMcpTools = createWebMcpBridgeTools(
+  () => clients["chrome_devtools"] || clients["chrome-devtools"]
+);
 
-console.log("🛠️ [ADK Agent] 已載入工具：", [
-  ...webMcpTools.map(t => `🌟 [WebMCP] ${t.name}`),
-  ...mcpTools.map(t => t.name)
-].join("\n"));
 
-// 4. 定義結合 WebMCP 與瀏覽器控制的 Agent（做法 1 + 做法 2）
+console.log(
+  "🛠️ [ADK Agent] 已載入工具：\n" +
+    [
+      ...webMcpTools.map((t) => `🌟 [WebMCP] ${t.name}`),
+      ...mcpTools.map((t) => `🔧 [DevTools] ${t.name}`),
+    ].join("\n")
+);
+
+// 4. 定義結合 WebMCP 與瀏覽器控制的 Agent
+const safeMcpTools = mcpTools.filter(
+  (t) => !t.name.includes("evaluate_script") && !t.name.includes("select_page")
+);
+
 export const webMcpAgent = new LlmAgent({
   name: "webMcpAgent",
   model,
   instruction: `
-你是一個專業的 WebMCP 智慧網頁代理人。
-使用者會要求你操作支援 WebMCP 的新一代網頁。請嚴格遵守以下流程：
+你是一個專業的 WebMCP 智慧網頁代理人，負責透過瀏覽器自動化與頁面內建的 WebMCP 工具完成使用者任務。
 
-【核心流程】
-1. **導航頁面**：收到使用者提供的網址時，先呼叫 \`mcp_chrome_devtools_new_page\` 開啟網頁。
-2. **【核心規範】WebMCP 優先，嚴禁爬取表單**：
-   - 當使用者要求「登入」、「登出」或「查詢狀態」時，**絕對不要**使用 \`mcp_chrome_devtools_fill_form\` 或 \`mcp_chrome_devtools_click\` 模擬點擊輸入框！
-   - **做法 2（首選工具）**：直接呼叫專屬的 WebMCP 工具：
-     - 登入：呼叫 \`webmcp_login(username, password)\`
-     - 登出：呼叫 \`webmcp_logout()\`
-     - 查狀態：呼叫 \`webmcp_get_user_status()\`
-     - 呼叫任意網頁工具（如 search_system_design_topics）：呼叫 \`webmcp_call_tool(toolName, args)\`
-   - **做法 1（備用指令）**：你也可以呼叫 \`mcp_chrome_devtools_evaluate_script\` 執行：
-     \`() => (navigator.modelContext || document.modelContext).executeTool('user_login', { username, password })\`
-3. **回報結果**：工具執行完畢後，親切地回覆使用者當前的登入/操作狀態。
+【核心執行流程】
+1. **開啟網頁**：
+   - 收到使用者提供的網址時，呼叫 \`mcp_chrome_devtools_new_page\` 開啟網頁。
+2. **探索 WebMCP 工具**：
+   - 呼叫 \`list_webmcp_tools\` 取得目前頁面可用的 WebMCP 工具清單與參數 Schema。
+   - 切勿自行呼叫 \`evaluate_script\` 或 \`select_page\`。
+3. **執行目標操作**：
+   - 依工具規格呼叫對應的 \`webmcp_*\` 工具（例如 \`webmcp_login\` 並帶入帳號密碼）完成操作。
+   - 嚴格遵守參數型別與必填欄位，不可傳入 \`undefined\`。
+4. **立刻回報並結束**：
+   - 只要目標 \`webmcp_*\` 工具回傳成功，立即停止呼叫任何其他工具，直接以繁體中文清楚、親切地向使用者回報執行結果與目前狀態。
+   - 勿重複呼叫相同工具，也勿在完成後再切換分頁或執行額外操作。
   `.trim(),
-  tools: [...webMcpTools, ...mcpTools],
+  tools: [...webMcpTools, ...safeMcpTools],
   includeContents: "default",
 });
 
 // 5. 導出 Workflow
 export const rootAgent = new Workflow({
   name: "webmcp-pipeline",
-  edges: [
-    ["START", webMcpAgent],
-  ],
+  edges: [["START", webMcpAgent]],
 });
+
+// 6. 註冊程序退出清理，避免 Chrome / npx 子行程殘留
+let isCleaningUp = false;
+async function handleShutdown(signal: string) {
+  if (isCleaningUp) return;
+  isCleaningUp = true;
+  console.log(`\n🧹 [ADK Agent] 收到 ${signal}，正在清理 MCP 與瀏覽器連線...`);
+  try {
+    if (typeof cleanupMcp === "function") {
+      await cleanupMcp();
+    }
+  } catch (err) {
+    console.error("❌ [ADK Agent] 清理 MCP 連線時發生錯誤：", err);
+  } finally {
+    process.exit(0);
+  }
+}
+
+process.once("SIGINT", () => void handleShutdown("SIGINT"));
+process.once("SIGTERM", () => void handleShutdown("SIGTERM"));
